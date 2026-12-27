@@ -9,11 +9,32 @@ function jsonResponse(data: unknown, status = 200): Response {
   });
 }
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeUrl(raw: string, fallback: string): string {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    // Fall back on invalid URL
+  }
+  return fallback;
+}
+
 // --- Email Template Generators ---
 function generateOrderConfirmation(data: EmailData['order-confirmation']): string {
   const itemsHtml = (data.items || []).map(item => `
     <div class="order-item">
-      <span>${item.name}</span>
+      <span>${escapeHtml(item.name)}</span>
       <span style="font-weight:900;">Rp ${(item.price * item.qty).toLocaleString('id-ID')}</span>
     </div>
   `).join('');
@@ -26,6 +47,9 @@ function generateOrderConfirmation(data: EmailData['order-confirmation']): strin
   ` : '';
 
   const siteUrl = import.meta.env.SITE_URL || 'https://topzone.id';
+  const orderId = escapeHtml(data.order_id);
+  const orderIdParam = encodeURIComponent(String(data.order_id ?? ''));
+  const customerName = escapeHtml(data.customer_name || 'Customer');
 
   return `
     <html>
@@ -48,11 +72,11 @@ function generateOrderConfirmation(data: EmailData['order-confirmation']): strin
           <p style="margin:5px 0 0;font-weight:bold;">Konfirmasi Pesanan</p>
         </div>
         <div class="content">
-          <p>Halo <strong>${data.customer_name || 'Customer'}</strong>,</p>
+          <p>Halo <strong>${customerName}</strong>,</p>
           <p>Pesanan kamu berhasil dibuat! Berikut detailnya:</p>
 
           <div class="order-box">
-            <p><strong>ID Pesanan:</strong> ${data.order_id}</p>
+            <p><strong>ID Pesanan:</strong> ${orderId}</p>
             <p><strong>Tanggal:</strong> ${new Date(data.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
             <p><strong>Metode Bayar:</strong> ${data.payment_method === 'bank' ? 'Transfer Bank' : data.payment_method === 'ewallet' ? 'E-Wallet' : 'GoPay'}</p>
           </div>
@@ -70,7 +94,7 @@ function generateOrderConfirmation(data: EmailData['order-confirmation']): strin
           <p style="margin-top:30px;">Silakan lakukan pembayaran sesuai metode yang dipilih. Pesanan akan diproses setelah pembayaran terkonfirmasi.</p>
 
           <div style="text-align:center;">
-            <a href="${siteUrl}/orders?id=${data.order_id}" class="btn">Lihat Pesanan</a>
+            <a href="${siteUrl}/orders?id=${orderIdParam}" class="btn">Lihat Pesanan</a>
           </div>
         </div>
         <div class="footer">
@@ -84,6 +108,9 @@ function generateOrderConfirmation(data: EmailData['order-confirmation']): strin
 
 function generatePaymentSuccess(data: EmailData['payment-success']): string {
   const siteUrl = import.meta.env.SITE_URL || 'https://topzone.id';
+  const customerName = escapeHtml(data.customer_name || 'Customer');
+  const orderId = escapeHtml(data.order_id);
+  const orderIdParam = encodeURIComponent(String(data.order_id ?? ''));
   return `
     <html>
     <head><style>
@@ -102,8 +129,8 @@ function generatePaymentSuccess(data: EmailData['payment-success']): string {
           <h1>✅ Pembayaran Berhasil!</h1>
         </div>
         <div class="content">
-          <p>Halo <strong>${data.customer_name || 'Customer'}</strong>,</p>
-          <p>Pembayaran untuk pesanan <strong>${data.order_id}</strong> telah berhasil dikonfirmasi!</p>
+          <p>Halo <strong>${customerName}</strong>,</p>
+          <p>Pembayaran untuk pesanan <strong>${orderId}</strong> telah berhasil dikonfirmasi!</p>
 
           <div class="success-box">
             <p style="margin:0;font-size:20px;font-weight:900;">Total Dibayar: Rp ${data.total.toLocaleString('id-ID')}</p>
@@ -113,12 +140,12 @@ function generatePaymentSuccess(data: EmailData['payment-success']): string {
 
           <p style="margin-top:20px;"><strong>Detail Pesanan:</strong></p>
           <ul>
-            <li>ID Pesanan: ${data.order_id}</li>
+            <li>ID Pesanan: ${orderId}</li>
             <li>Status: Dalam Proses</li>
             <li>Estimasi: 1×24 jam untuk digital goods</li>
           </ul>
           <div style="text-align:center;">
-            <a href="${siteUrl}/orders?id=${data.order_id}" class="btn">Lihat Pesanan</a>
+            <a href="${siteUrl}/orders?id=${orderIdParam}" class="btn">Lihat Pesanan</a>
           </div>
         </div>
         <div class="footer">
@@ -132,6 +159,9 @@ function generatePaymentSuccess(data: EmailData['payment-success']): string {
 
 function generatePaymentFailed(data: EmailData['payment-failed']): string {
   const siteUrl = import.meta.env.SITE_URL || 'https://topzone.id';
+  const customerName = escapeHtml(data.customer_name || 'Customer');
+  const orderId = escapeHtml(data.order_id);
+  const orderIdParam = encodeURIComponent(String(data.order_id ?? ''));
   return `
     <html>
     <head><style>
@@ -150,8 +180,8 @@ function generatePaymentFailed(data: EmailData['payment-failed']): string {
           <h1>❌ Pembayaran Gagal</h1>
         </div>
         <div class="content">
-          <p>Halo <strong>${data.customer_name || 'Customer'}</strong>,</p>
-          <p>Pembayaran untuk pesanan <strong>${data.order_id}</strong> gagal atau kedaluwarsa.</p>
+          <p>Halo <strong>${customerName}</strong>,</p>
+          <p>Pembayaran untuk pesanan <strong>${orderId}</strong> gagal atau kedaluwarsa.</p>
 
           <div class="fail-box">
             <p style="margin:0;font-weight:900;color:#FF4444;">Pesanan akan dibatalkan otomatis dalam 24 jam jika tidak dibayar.</p>
@@ -160,7 +190,7 @@ function generatePaymentFailed(data: EmailData['payment-failed']): string {
           <p>Kamu bisa mencoba lagi dengan klik tombol di bawah:</p>
 
           <div style="text-align:center;">
-            <a href="${siteUrl}/checkout?retry=${data.order_id}" class="btn">Bayar Ulang</a>
+            <a href="${siteUrl}/checkout?retry=${orderIdParam}" class="btn">Bayar Ulang</a>
           </div>
         </div>
         <div class="footer">
@@ -174,7 +204,10 @@ function generatePaymentFailed(data: EmailData['payment-failed']): string {
 
 function generateOrderShipped(data: EmailData['order-shipped']): string {
   const siteUrl = import.meta.env.SITE_URL || 'https://topzone.id';
-  const trackingInfo = data.courier ? `<p><strong>Kurir:</strong> ${data.courier} ${data.tracking_number ? `- No. Resi: ${data.tracking_number}` : ''}</p>` : '';
+  const customerName = escapeHtml(data.customer_name || 'Customer');
+  const orderId = escapeHtml(data.order_id);
+  const orderIdParam = encodeURIComponent(String(data.order_id ?? ''));
+  const trackingInfo = data.courier ? `<p><strong>Kurir:</strong> ${escapeHtml(data.courier)} ${data.tracking_number ? `- No. Resi: ${escapeHtml(data.tracking_number)}` : ''}</p>` : '';
   return `
     <html>
     <head><style>
@@ -193,8 +226,8 @@ function generateOrderShipped(data: EmailData['order-shipped']): string {
           <h1>🚚 Pesanan Dikirim!</h1>
         </div>
         <div class="content">
-          <p>Halo <strong>${data.customer_name || 'Customer'}</strong>,</p>
-          <p>Pesanan <strong>${data.order_id}</strong> sedang dalam perjalanan!</p>
+          <p>Halo <strong>${customerName}</strong>,</p>
+          <p>Pesanan <strong>${orderId}</strong> sedang dalam perjalanan!</p>
 
           <div class="track-box">
             <p style="margin:0;font-weight:900;">${trackingInfo || 'Digital goods akan dikirim ke akun game kamu dalam 1×24 jam.'}</p>
@@ -202,7 +235,7 @@ function generateOrderShipped(data: EmailData['order-shipped']): string {
 
           <p>Kamu akan menerima email konfirmasi lagi saat pesanan selesai diproses.</p>
           <div style="text-align:center;">
-            <a href="${siteUrl}/orders?id=${data.order_id}" class="btn">Lacak Pesanan</a>
+            <a href="${siteUrl}/orders?id=${orderIdParam}" class="btn">Lacak Pesanan</a>
           </div>
         </div>
         <div class="footer">
@@ -216,7 +249,8 @@ function generateOrderShipped(data: EmailData['order-shipped']): string {
 
 function generateWelcomeEmail(data: EmailData['welcome']): string {
   const siteUrl = import.meta.env.SITE_URL || 'https://topzone.id';
-  const voucherHtml = data.voucher_code ? `<p style="margin:5px 0 0;font-weight:bold;">🎟 Kode Voucher: ${data.voucher_code}</p>` : '';
+  const customerName = escapeHtml(data.customer_name || 'Gamer');
+  const voucherHtml = data.voucher_code ? `<p style="margin:5px 0 0;font-weight:bold;">🎟 Kode Voucher: ${escapeHtml(data.voucher_code)}</p>` : '';
   return `
     <html>
     <head><style>
@@ -237,7 +271,7 @@ function generateWelcomeEmail(data: EmailData['welcome']): string {
           <h1>🎮 Selamat Datang di TopZone!</h1>
         </div>
         <div class="content">
-          <p>Halo <strong>${data.customer_name || 'Gamer'}</strong>,</p>
+          <p>Halo <strong>${customerName}</strong>,</p>
           <p>Terima kasih sudah bergabung dengan TopZone! 🎉</p>
 
           <div class="welcome-box">
@@ -271,7 +305,9 @@ function generateWelcomeEmail(data: EmailData['welcome']): string {
 
 function generatePasswordReset(data: EmailData['password-reset']): string {
   const siteUrl = import.meta.env.SITE_URL || 'https://topzone.id';
-  const resetLink = data.reset_link || `${siteUrl}/auth/reset-password?token=${data.token || ''}`;
+  const fallbackResetLink = `${siteUrl}/auth/reset-password?token=${encodeURIComponent(String(data.token || ''))}`;
+  const safeResetLink = escapeHtml(safeUrl(data.reset_link || fallbackResetLink, fallbackResetLink));
+  const customerName = escapeHtml(data.customer_name || 'Gamer');
   return `
     <html>
     <head><style>
@@ -290,19 +326,19 @@ function generatePasswordReset(data: EmailData['password-reset']): string {
           <h1>🔑 Reset Password TopZone</h1>
         </div>
         <div class="content">
-          <p>Halo <strong>${data.customer_name || 'Gamer'}</strong>,</p>
+          <p>Halo <strong>${customerName}</strong>,</p>
           <p>Kami menerima permintaan untuk mereset password akun kamu.</p>
 
           <div class="reset-box">
             <p style="margin:0;font-weight:900;">Klik tombol di bawah untuk reset password:</p>
             <div style="margin-top:15px;">
-              <a href="${resetLink}" class="btn">Reset Password</a>
+              <a href="${safeResetLink}" class="btn">Reset Password</a>
             </div>
           </div>
 
           <p style="margin-top:20px;font-size:14px;color:#666;">Link ini akan kedaluwarsa dalam 1 jam. Jika kamu tidak meminta reset password, abaikan email ini.</p>
 
-          <p style="margin-top:30px;">Atau salin link ini ke browser:<br><span style="word-break:break-all;font-size:12px;color:#888;">${resetLink}</span></p>
+          <p style="margin-top:30px;">Atau salin link ini ke browser:<br><span style="word-break:break-all;font-size:12px;color:#888;">${safeResetLink}</span></p>
         </div>
         <div class="footer">
           <p>© ${new Date().getFullYear()} TopZone. All rights reserved.</p>
